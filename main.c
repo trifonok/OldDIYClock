@@ -12,6 +12,7 @@
 
 #include "bmxx80.h"
 #include "si7021.h"
+#include "life.h"
 
 void hwInit(void)
 {
@@ -31,6 +32,8 @@ void hwInit(void)
 
 	rtc.etm = RTC_NOEDIT;
 
+	lifeInit();
+	
 	return;
 }
 
@@ -264,11 +267,11 @@ void main(void)
 				screenTime++;
 				switch( widgetNumber )
 				{
-					case WI_TIME: {if(screenTime > 5 ){ widgetNumber++; screenTime = 0;} break;}
-					case WI_DATE: {if(screenTime > 2 ){ widgetNumber++; screenTime = 0;} break;}
-					case WI_WEEK: {if(screenTime > 2 ){ widgetNumber++; screenTime = 0;} break;}
+					case WI_TIME: {if(screenTime > 4 ){ widgetNumber++; screenTime = 0;} break;}
+					case WI_DATE: {if(screenTime > 0 ){ widgetNumber++; screenTime = 0;} break;}
+					case WI_WEEK: {if(screenTime > 0 ){ widgetNumber++; screenTime = 0;} break;}
 					case WI_TEMP: {
-						if(screenTime > 2 ){
+						if(screenTime > 0 ){
 							if(bmxx80HaveSensor()) {
 								widgetNumber = WI_PRES;
 							}
@@ -279,14 +282,14 @@ void main(void)
 								widgetNumber = WI_HOLY; scroll_index = 0;
 							}
 							else {
-								widgetNumber = WI_TIME;
+								widgetNumber = WI_LIFE;
 							}
 							screenTime = 0;
 						}
 						break;
 					}
 					case WI_PRES: {
-						if(screenTime > 2 ){
+						if(screenTime > 0 ){
 							if(bmxx80HaveSensor()==BME280_CHIP_ID||si7021SensorExists()) {
 								widgetNumber++;
 							}
@@ -294,25 +297,26 @@ void main(void)
 								widgetNumber = WI_HOLY; scroll_index = 0;
 							}
 							else {
-								widgetNumber = WI_TIME;
+								widgetNumber = WI_LIFE;
 							}
 							screenTime = 0;
 						}
 						break;
 					}
 					case WI_HUMI: {
-						if(screenTime > 2 ){
+						if(screenTime > 0 ){
 							if(holiday){
 								widgetNumber = WI_HOLY; scroll_index = 0;
 							}
 							else {
-								widgetNumber = WI_TIME;
+								widgetNumber = WI_LIFE;
 							}
 							screenTime = 0;
 						}
 						break;
 					}
 					case WI_HOLY: {if(scroll_index < 0){widgetNumber = WI_TIME; screenTime = 0;} break;}
+					case WI_LIFE: {if(screenTime > 1 ){ widgetNumber = WI_TIME; screenTime = 0;} break;}
 					default: { widgetNumber = WI_TIME; screenTime = 0; break;}
 				}
 			}

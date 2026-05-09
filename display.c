@@ -10,6 +10,7 @@
 #include "fonts.h"
 #include "weekpicture.h"
 #include "menupicture.h"
+#include "life.h"
 
 uint8_t data disp[DISPLAYSIZE];
 uint8_t render_buffer_size = 0;
@@ -20,6 +21,7 @@ uint8_t code *fptr;
 uint8_t displayBright;
 uint8_t dispMode = MODE_MAIN;
 uint8_t code hourbright[12] = { 0x00, 0x00, 0x12, 0x34, 0x55, 0x55, 0x55, 0x55, 0x55, 0x54, 0x32, 0x10 };
+int16_t data pressureHistory[6] = { 0, 0, 0, 0, 0, 0 };
 
 uint8_t menuNumber = MODE_EDIT_TIME;
 uint8_t screenTime = 0;
@@ -331,11 +333,13 @@ void showTemperature(void)
 		temp = (si7021GetTemp() / 5);
 		if(temp & 1 ) temp += 1;
 		temp >>= 1;
+		temp += eep.tempcoef;
 	}
 	else if(bmxx80HaveSensor() ) {
 		temp = (bmxx80GetTemp() / 5 );
 		if(temp & 1 ) temp += 1;
 		temp >>= 1;
+		temp += eep.tempcoef;
 	}
 
 	if (temp > 99) {
@@ -384,17 +388,18 @@ void showPressure(void)
 	static uint8_t buf[4];
 	uint8_t code *sptr;
 	int8_t i;
-	int16_t pres = bmxx80GetPressure();
-
+	int16_t tmp = bmxx80GetPressure();
+	int16_t pres = tmp / 10;
+	
 	for (i = 0; i < 4; i++)
 		buf[i] = 0;
 
 	i=3;
 	
-	while (pres > 0 || i > 0) {
-		buf[i] = pres % 10;
+	while (tmp > 0 || i > 0) {
+		buf[i] = tmp % 10;
 		i--;
-		pres /= 10;
+		tmp /= 10;
 	}
 
 	for(i=0; i<4; i++, pdisp++) {
@@ -415,18 +420,85 @@ void showPressure(void)
 	}
 	*pdisp = 0x00;
 	pdisp++;
-	*pdisp = 0x03;
-	pdisp++;
-	*pdisp = 0x03;
-	pdisp++;
-	*pdisp = 0x00;
-	pdisp++;
-	for(i=0; i<4; i++, pdisp++) {
-		sptr = fptr + (4*buf[3]+i);
-		*pdisp = *sptr;
+	
+	if (rtc.hour > 24 || rtc.min > 60)
+	{
+		*pdisp = 0x03;
+		pdisp++;
+		*pdisp = 0x03;
+		pdisp++;
+		*pdisp = 0x00;
+		pdisp++;
+		for(i=0; i<4; i++, pdisp++) {
+			sptr = fptr + (4*buf[3]+i);
+			*pdisp = *sptr;
+		}
+		return;
 	}
 
-	return;
+	if (pressureHistory[0] == 0)
+	{
+		for (i = 0; i < ELEMENTS(pressureHistory); i++)
+			pressureHistory[i] = pres;
+	}
+	
+	if ( rtc.min == 0)
+	{
+		// save pressure
+		pressureHistory[rtc.hour % ELEMENTS(pressureHistory)] = pres;
+	}
+	
+	// diff
+	tmp = pres - pressureHistory[ (rtc.hour + 1) % ELEMENTS(pressureHistory) ];
+	
+	*(pdisp++) = 0x00;
+	
+	if (tmp > 1)
+	{ 
+		if (tmp < 5)
+		{
+			*(pdisp++) = 0x08;
+			*(pdisp++) = 0x10;
+			*(pdisp++) = 0x20;
+			*(pdisp++) = 0x10;
+			*(pdisp++) = 0x08;
+		}
+		else
+		{
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x48;
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x12;
+		}
+	}
+	else if (tmp < -1)
+	{
+		if (tmp > -5)
+		{
+			*(pdisp++) = 0x08;
+			*(pdisp++) = 0x04;
+			*(pdisp++) = 0x02;
+			*(pdisp++) = 0x04;
+			*(pdisp++) = 0x08;
+		}
+		else
+		{
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x09;
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x24;
+		}
+	}
+	else
+	{
+		// equal pressure
+		for (i = 0; i < 5; i++)
+			*(pdisp++) = 0x08;
+	}
+	
+	*(pdisp++) = 0x00;
 }
 
 void showHumidity(void)
@@ -536,6 +608,7 @@ void showMainScreen(void)
 		case WI_PRES: { showPressure(); break;}
 		case WI_HUMI: { showHumidity(); break;}
 		case WI_HOLY: { showRenderBuffer(); break;}
+		case WI_LIFE: { showLife(); break;}
 		default: { showTime(); break;}
 	}
 
@@ -1053,12 +1126,12 @@ static char *mkNumberString(int16_t value, uint8_t width, uint8_t lead)
 void showTestRender(void)
 {
 	/*
-	 ý = \xFD
+	 ï¿½ = \xFD
 	*/
 	//char test[] = "TEST RENDER!!! Proverka???\x63";
-	//char test[] = "Ñ Íîâûì Ãîäîì!!!";
-	//char test[] = "ØÙÚÛÜÝÞßøùúûü\xFDþÿ";
-	char code test[] = "Ïðîâåðêà ðåíäåðèíãà, íà äëèíó ñòðîêè.";
+	//char test[] = "ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½!!!";
+	//char test[] = "ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½\xFDï¿½ï¿½";
+	char code test[] = "ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½, ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½.";
 	uint8_t i,j,t;
 	uint8_t c;
 
@@ -1087,3 +1160,11 @@ void showTestRender(void)
 }
 
 #endif
+
+void showLife(void)
+{
+	lifeShowField();
+	
+	if (refcount % 30 == 0)
+		lifeCalcNext();
+}

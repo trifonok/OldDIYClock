@@ -32,7 +32,8 @@ enum {
 	WI_TEMP,
 	WI_PRES,
 	WI_HUMI,
-	WI_HOLY
+	WI_HOLY,
+	WI_LIFE
 };
 
 #define DISPLAYSIZE 22
@@ -82,5 +83,7 @@ void changeTempCoef(int8_t diff);
 void showTempCoefEdit(void);
 void showRenderBuffer(void);
 void renderHoliday(uint8_t length, char *str);
+void showLife(void);
+void showNumber(uint8_t num, uint8_t clean, uint8_t dig );
 
 #endif /* _DISPLAY_H_ */
