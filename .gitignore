@@ -6,3 +6,5 @@
 *.build_log.htm
 *.o
 *.elf
+desktop.ini
+.idea/
