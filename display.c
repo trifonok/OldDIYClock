@@ -11,6 +11,7 @@
 #include "weekpicture.h"
 #include "menupicture.h"
 #include "holidays.h"
+#include "life.h"
 
 uint8_t data disp[DISPLAYSIZE];
 
@@ -29,6 +30,7 @@ uint8_t code *fptr;
 uint8_t displayBright;
 uint8_t dispMode = MODE_MAIN;
 uint8_t code hourbright[12] = { 0x00, 0x00, 0x12, 0x34, 0x55, 0x55, 0x55, 0x55, 0x55, 0x54, 0x32, 0x10 };
+int16_t data pressureHistory[6] = { 0, 0, 0, 0, 0, 0 };
 
 uint8_t menuNumber = MODE_EDIT_TIME;
 uint8_t screenTime = 0;
@@ -43,14 +45,15 @@ void wiNext(void);
 void wiTime(void);
 void wiHoly(void);
 
-Widget code widgets[7] = {
-	{5, wiTime}, /* WI_TIME */
-	{2, wiNext}, /* WI_DATE */ 
-	{2, wiNext}, /* WI_WEEK */ 
-	{2, wiNext}, /* WI_TEMP */ 
-	{2, wiNext}, /* WI_PRES */ 
-	{2, wiNext}, /* WI_HUMI */ 
+Widget code widgets[8] = {
+	{4, wiTime}, /* WI_TIME */
+	{0, wiNext}, /* WI_DATE */ 
+	{0, wiNext}, /* WI_WEEK */ 
+	{0, wiNext}, /* WI_TEMP */ 
+	{0, wiNext}, /* WI_PRES */ 
+	{0, wiNext}, /* WI_HUMI */ 
 	{0, wiHoly}, /* WI_HOLY */ 
+	{1, wiNext}, /* WI_LIFE */
 };
 
 void displayInit(void)
@@ -396,11 +399,13 @@ void showTemperature(void)
 		temp = (si7021GetTemp() / 5);
 		if(temp & 1 ) temp += 1;
 		temp >>= 1;
+		temp += eep.tempcoef;
 	}
 	else if ( /*eep.tempsource == TS_BMP &&*/ bmxx80HaveSensor() ) {
 		temp = (bmxx80GetTemp() / 5 );
 		if(temp & 1 ) temp += 1;
 		temp >>= 1;
+		temp += eep.tempcoef;
 	}
 	else {
 		temp = rtc.temp;
@@ -446,60 +451,118 @@ void showTemperature(void)
 void showPressure(void)
 {
 	int8_t i;
-	int16_t pres = bmxx80GetPressure();
-
+	uint8_t code *sptr;
+	int16_t tmp = bmxx80GetPressure();
+	int16_t pres = tmp / 10;
+	
 	for (i = 0; i < 4; i++)
 		buf[i] = 0;
 
 	i=3;
 	
-	while (pres > 0 || i > 0) {
-		buf[i] = pres % 10;
+	while (tmp > 0 || i > 0) {
+		buf[i] = tmp % 10;
 		i--;
-		pres /= 10;
+		tmp /= 10;
 	}
-	showDigit(buf[0]);
-	SPACELINE;
-	showDigit(buf[1]);
-	SPACELINE;
-	showDigit(buf[2]);
-	SPACELINE;
-#ifndef _DEBUG_
-	*pdisp = 0x03;
-	pdisp++;
-	*pdisp = 0x03;
-	pdisp++;
-	SPACELINE;
-	showDigit(buf[3]);
-#else
-	showMiniDigit(buf[3]);
-	SPACELINE;
-	SPACELINE;
-	SPACELINE;
-	SPACELINE;
-/*
-	switch()
-	{
-		case -1:
-			writeToPtr(0x02);
-			writeToPtr(0x1F);
-			writeToPtr(0x02);
-			break;
-		case 0:
-			SPACELINE;
-			SPACELINE;
-			SPACELINE;
-			break;
-		case 1:
-			writeToPtr(0x20);
-			writeToPtr(0x7C);
-			writeToPtr(0x20);
-			break;
-	}
-*/
-#endif
 
-	return;
+	for(i=0; i<4; i++, pdisp++) {
+		sptr = fptr + (4*buf[0]+i);
+		*pdisp = *sptr;
+	}
+	*pdisp = 0x00;
+	pdisp++;
+	for(i=0; i<4; i++, pdisp++) {
+		sptr = fptr + (4*buf[1]+i);
+		*pdisp = *sptr;
+	}
+	*pdisp = 0x00;
+	pdisp++;
+	for(i=0; i<4; i++, pdisp++) {
+		sptr = fptr + (4*buf[2]+i);
+		*pdisp = *sptr;
+	}
+	*pdisp = 0x00;
+	pdisp++;
+	
+	if (rtc.hour > 24 || rtc.min > 60)
+	{
+		*pdisp = 0x03;
+		pdisp++;
+		*pdisp = 0x03;
+		pdisp++;
+		*pdisp = 0x00;
+		pdisp++;
+		for(i=0; i<4; i++, pdisp++) {
+			sptr = fptr + (4*buf[3]+i);
+			*pdisp = *sptr;
+		}
+		return;
+	}
+
+	if (pressureHistory[0] == 0)
+	{
+		for (i = 0; i < ELEMENTS(pressureHistory); i++)
+			pressureHistory[i] = pres;
+	}
+	
+	if ( rtc.min == 0)
+	{
+		// save pressure
+		pressureHistory[rtc.hour % ELEMENTS(pressureHistory)] = pres;
+	}
+	
+	// diff
+	tmp = pres - pressureHistory[ (rtc.hour + 1) % ELEMENTS(pressureHistory) ];
+	
+	*(pdisp++) = 0x00;
+	
+	if (tmp > 1)
+	{ 
+		if (tmp < 5)
+		{
+			*(pdisp++) = 0x08;
+			*(pdisp++) = 0x10;
+			*(pdisp++) = 0x20;
+			*(pdisp++) = 0x10;
+			*(pdisp++) = 0x08;
+		}
+		else
+		{
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x48;
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x12;
+		}
+	}
+	else if (tmp < -1)
+	{
+		if (tmp > -5)
+		{
+			*(pdisp++) = 0x08;
+			*(pdisp++) = 0x04;
+			*(pdisp++) = 0x02;
+			*(pdisp++) = 0x04;
+			*(pdisp++) = 0x08;
+		}
+		else
+		{
+			*(pdisp++) = 0x24;
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x09;
+			*(pdisp++) = 0x12;
+			*(pdisp++) = 0x24;
+		}
+	}
+	else
+	{
+		// equal pressure
+		for (i = 0; i < 5; i++)
+			*(pdisp++) = 0x08;
+	}
+	
+	*(pdisp++) = 0x00;
 }
 
 void showHumidity(void)
@@ -582,6 +645,7 @@ void showMainScreen(void)
 		case WI_PRES: { showPressure(); break;}
 		case WI_HUMI: { showHumidity(); break;}
 		case WI_HOLY: { showRenderBuffer(); break;}
+		case WI_LIFE: { showLife(); break;}
 		default: { widgetNumber = WI_TIME; showTime(); break;}
 	}
 
@@ -1003,9 +1067,13 @@ void wiNext(void)
 				scroll_disp_index = DISPLAYSIZE;
 			}
 			else {
-				widgetNumber = WI_TIME;
+				widgetNumber = WI_LIFE;
 				scroll_start = 0;
 			}
+		}
+		if (widgetNumber == WI_LIFE)
+		{
+			widgetNumber = WI_TIME;
 		}
 	}
 
@@ -1216,3 +1284,11 @@ static char *mkNumberString(int16_t value, uint8_t width, uint8_t lead)
 	return strbuf;
 }
 */
+
+void showLife(void)
+{
+	lifeShowField();
+	
+	if (refcount % 30 == 0)
+		lifeCalcNext();
+}

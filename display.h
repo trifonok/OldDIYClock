@@ -41,7 +41,8 @@ enum {
 	WI_TEMP,
 	WI_PRES,
 	WI_HUMI,
-	WI_HOLY
+	WI_HOLY,
+	WI_LIFE
 };
 
 enum {
@@ -71,7 +72,7 @@ extern bit refstart;
 extern uint8_t refcount;
 extern uint8_t dotcount;
 extern bit reversed;
-extern Widget code widgets[7];
+extern Widget code widgets[8];
 
 void displayInit(void);
 void displayClear(void);
@@ -103,5 +104,7 @@ void showTempCoefEdit(void);
 void showRenderBuffer(void);
 void incRenderIndex(void);
 void setRenderString(uint8_t length, char *str);
+void showLife(void);
+void showNumber(uint8_t num, uint8_t clean, uint8_t dig );
 
 #endif /* _DISPLAY_H_ */

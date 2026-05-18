@@ -12,6 +12,7 @@
 
 #include "bmxx80.h"
 #include "si7021.h"
+#include "life.h"
 
 void hwInit(void)
 {
@@ -30,6 +31,8 @@ void hwInit(void)
 	si7021Init();
 
 	rtc.etm = RTC_NOEDIT;
+
+	lifeInit();
 
 	return;
 }
